@@ -144,6 +144,19 @@
 .ha-dot[aria-current="true"]{background:#8eb4ff;transform:scale(1.25)}
 @media(max-width:850px){.ha-stage{aspect-ratio:4/3}.ha-slide{padding:10px}.ha-cap{font-size:11px;inset-inline-start:10px;bottom:10px}}
 @media(prefers-reduced-motion:reduce){.ha-slide{transition:none}}
+.ha-stage{aspect-ratio:auto;max-height:none;height:clamp(200px,27vh,290px)}
+.ha-slide{padding:0}
+.ha-slide img{position:absolute;inset:12px 12px 42px;width:calc(100% - 24px);height:calc(100% - 54px);max-width:none;max-height:none;object-fit:contain;border-radius:10px}
+.ha-cap{bottom:8px;inset-inline-start:14px}
+.ha-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:4;width:46px;height:46px;border-radius:50%;border:1px solid #ffffff2e;background:#0d1017cc;color:#e9edf5;display:grid;place-items:center;cursor:pointer;padding:0;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:background .2s,border-color .2s,transform .15s}
+.ha-nav:hover{background:#1b2436e6;border-color:#8eb4ff88}
+.ha-nav:active{transform:translateY(-50%) scale(.94)}
+.ha-nav:focus-visible{outline:2px solid #8eb4ff;outline-offset:2px}
+.ha-nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ha-prev{inset-inline-start:12px}
+.ha-next{inset-inline-end:12px}
+.hero-album{outline:none;margin:0 0 26px}
+@media(max-width:850px){.ha-stage{height:190px}.ha-slide img{inset:8px 8px 34px;width:calc(100% - 16px);height:calc(100% - 42px)}.ha-cap{bottom:5px;inset-inline-start:10px;font-size:10px}.ha-nav{width:52px;height:52px}.ha-nav svg{width:24px;height:24px}.ha-prev{inset-inline-start:8px}.ha-next{inset-inline-end:8px}}
 </style><div class="wrap">
 <header class="head"><span class="tag">Android App</span><span class="version">الإصدار 2.3</span><h2>تطبيق الأندرويد: تحميل صور وفيديوهات فيسبوك وإنستجرام</h2><p class="lead">احفظ صور ألبومات فيسبوك وصور وفيديوهات إنستجرام، أو حمّل الفيديوهات من تاب الفيديوهات العام في التطبيق.</p><p class="en-sum" dir="ltr" lang="en">Android app for Facebook album photos, Instagram photos and videos, plus downloads from the general video tab, paste-link downloads and share-to-app.</p></header><div class="product-actions"><div class="prices"><div class="price"><span class="amt">١٠٠ جنيه</span><span class="per">سعر التطبيق</span></div></div><p class="gnote" style="margin:6px 0 12px;font-size:13.5px;opacity:.8">الطلب على واتساب والدفع إنستا باي أو محفظة موبايل، وبعد الدفع بنبعتلك لينك التحميل. الإصدار الحالي ٢.٣.</p><div class="cta"><button aria-controls="install-android" aria-expanded="false" class="btn guidebtn gb-android" data-gbtn="install-android" type="button">طريقة التركيب ▾</button><a class="btn wa" href="https://wa.me/201110532501?text=%D8%A3%D8%B1%D9%8A%D8%AF%20%D8%B7%D9%84%D8%A8%20%D8%AA%D8%B7%D8%A8%D9%8A%D9%82%20%D8%A7%D9%84%D8%A3%D9%86%D8%AF%D8%B1%D9%88%D9%8A%D8%AF%20%D9%84%D8%AD%D9%81%D8%B8%20%D8%B5%D9%88%D8%B1%20%D9%81%D9%8A%D8%B3%D8%A8%D9%88%D9%83%20%28Adel%20Tools%29" rel="noopener" target="_blank">اطلب على واتساب</a></div></div>
 <p class="desc">التطبيق بيفتح فيسبوك جواه، وانت تلزق لينك الألبوم وتدوس "فتح الألبوم"، وبعدين تحفظ الصورة المعروضة أو الألبوم كله. الصور بتتحفظ في فولدر <b>AdelTools</b> في المعرض بصيغة JPG حقيقية.</p>
@@ -215,6 +228,20 @@ function start(once){if(reduced||timer)return;timer=setInterval(()=>show(cur+1),
 function stop(){if(timer){clearInterval(timer);timer=null}}
 album.addEventListener('mouseenter',stop);album.addEventListener('mouseleave',()=>start());
 album.addEventListener('focusin',stop);
+album.tabIndex=0;
+const prevBtn=document.createElement('button'),nextBtn=document.createElement('button');
+prevBtn.className='ha-nav ha-prev';prevBtn.type='button';prevBtn.setAttribute('aria-label','الصورة السابقة');
+prevBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+nextBtn.className='ha-nav ha-next';nextBtn.type='button';nextBtn.setAttribute('aria-label','الصورة التالية');
+nextBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+stage.append(prevBtn,nextBtn);
+function flip(d){show(cur+d);stop();start()}
+prevBtn.addEventListener('click',()=>{flip(-1)});
+nextBtn.addEventListener('click',()=>{flip(1)});
+album.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){flip(-1)}else if(e.key==='ArrowLeft'){flip(1)}else{return}e.preventDefault()});
+let tx0=null,ty0=null;
+stage.addEventListener('touchstart',e=>{const t=e.changedTouches[0];tx0=t.clientX;ty0=t.clientY},{passive:true});
+stage.addEventListener('touchend',e=>{if(tx0===null)return;const t=e.changedTouches[0],dx=t.clientX-tx0,dy=t.clientY-ty0;tx0=null;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)){flip(dx<0?1:-1)}},{passive:true});
 show(0);start();
 })();</script>
 </body></html>
