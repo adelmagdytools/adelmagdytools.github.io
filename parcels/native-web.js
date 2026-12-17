@@ -5,7 +5,21 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.2.12-web.1';
+  var VERSION = '1.2.13-web.2';
+
+  /* ====================== بوابة الكود ======================
+     الكود نفسه مش موجود في أي ملف — هنا SHA-256 بتاعه بس (hex).
+     المقارنة بتشيل المسافات اللي على الطرفين، وحالة الحروف بتتظبط
+     بـGATE_CASE_SENSITIVE (حاليًا مش فارقة).
+     لتغيير الكود: احسب sha256 للنص بعد trim + توحيد الحالة وحط الـhex هنا،
+     أو استخدم web/set-code.py اللي بيعمل الحساب ده ويكتبه في المكان ده.
+     ملاحظة: دي حماية من الفضولي مش من هاكر — اللي بيمنع التسريب الحقيقي
+     إن البرنامج نفسه مفيهوش أي بيانات. */
+  var GATE_HASH = '2d51371ba88bd065e95511d80f2b53534cdd32f09a4464fb6461693d27fb39c0';
+  /* true = الكود يفرّق بين الحروف الكبيرة والصغيرة · false = مش فارقة */
+  var GATE_CASE_SENSITIVE = false;
+  var GATE_KEY = 'parcels.gate.v1';
+
   var DB_NAME = 'parcels-web';
   var DB_VER = 1;
   var LS_KEY = 'parcels-web-store';
@@ -17,6 +31,101 @@
   var storeName = null;          // اسم الملف المستورد، للعرض في نسخة الاحتياطي
 
   /* ------------------------------ utilities ------------------------------ */
+
+  /* بس المسافات اللي على الطرفين، وحالة الحروف حسب GATE_CASE_SENSITIVE */
+  function gateNorm(s) {
+    var v = String(s == null ? '' : s).trim();
+    return GATE_CASE_SENSITIVE ? v : v.toLowerCase();
+  }
+
+  /* sha256 في JS نقي — بيشتغل بس لو Web Crypto مش متاح */
+  function sha256Hex(str) {
+    function ror(x, n) { return ((x >>> n) | (x << (32 - n))) >>> 0; }
+    function utf8(s) {
+      var out = [], i, c;
+      for (i = 0; i < s.length; i++) {
+        c = s.charCodeAt(i);
+        if (c < 0x80) out.push(c);
+        else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+        else if (c < 0xd800 || c >= 0xe000) {
+          out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+        } else {
+          i++;
+          c = 0x10000 + (((c & 0x3ff) << 10) | (s.charCodeAt(i) & 0x3ff));
+          out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+        }
+      }
+      return out;
+    }
+    var K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var bytes = utf8(str), len = bytes.length, i, j;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    var hi = Math.floor(len / 536870912) >>> 0;
+    var lo = (len << 3) >>> 0;
+    bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255);
+    bytes.push((lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
+    var w = new Array(64);
+    for (i = 0; i < bytes.length; i += 64) {
+      for (j = 0; j < 16; j++) {
+        w[j] = ((bytes[i + j * 4] << 24) | (bytes[i + j * 4 + 1] << 16)
+          | (bytes[i + j * 4 + 2] << 8) | bytes[i + j * 4 + 3]) >>> 0;
+      }
+      for (j = 16; j < 64; j++) {
+        var s0 = (ror(w[j - 15], 7) ^ ror(w[j - 15], 18) ^ (w[j - 15] >>> 3)) >>> 0;
+        var s1 = (ror(w[j - 2], 17) ^ ror(w[j - 2], 19) ^ (w[j - 2] >>> 10)) >>> 0;
+        w[j] = (w[j - 16] + s0 + w[j - 7] + s1) >>> 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (j = 0; j < 64; j++) {
+        var S1 = (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) >>> 0;
+        var ch = ((e & f) ^ (~e & g)) >>> 0;
+        var t1 = (h + S1 + ch + K[j] + w[j]) >>> 0;
+        var S0 = (ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) >>> 0;
+        var maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+        var t2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0;
+        d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    return H.map(function (x) { return ('00000000' + x.toString(16)).slice(-8); }).join('');
+  }
+
+  /* SHA-256 للنص: Web Crypto لو موجود، وإلا الحساب اللي فوق */
+  function gateDigest(str) {
+    try {
+      if (window.crypto && window.crypto.subtle && window.crypto.subtle.digest
+          && typeof window.TextEncoder === 'function') {
+        return window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str))
+          .then(function (buf) {
+            var b = new Uint8Array(buf), out = '';
+            for (var i = 0; i < b.length; i++) out += ('0' + b[i].toString(16)).slice(-2);
+            return out;
+          })
+          .catch(function () { return sha256Hex(str); });
+      }
+    } catch (e) { /* بنكمل بالحساب اليدوي */ }
+    return Promise.resolve(sha256Hex(str));
+  }
+
+  /* الدخول بيفضل محفوظ على الجهاز لحد ما يتغير GATE_HASH أو
+     حد يمسح بيانات الموقع من المتصفح */
+  function gateOk() {
+    if (!GATE_HASH) return true;
+    var have = null;
+    try { have = localStorage.getItem(GATE_KEY); } catch (e) { have = null; }
+    return have === GATE_HASH;
+  }
 
   function toast(msg) {
     var t = document.getElementById('toast');
@@ -547,11 +656,90 @@
     mapSheet(lat, lon, label, kml);
   };
 
+  /* -------------------------------- البوابة -------------------------------- */
+
+  /* شاشة كود الدخول: بتتقفل وبعدها بس البرنامج بيبدأ يحمّل */
+  function gateShow(done) {
+    function el(tag, cls, txt) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (txt != null) e.textContent = txt;
+      return e;
+    }
+
+    var wrap = el('div', 'gate');
+    wrap.id = 'gate';
+    var card = el('div', 'gate-card');
+
+    var logo = el('div', 'gate-logo');
+    var img = document.createElement('img');
+    img.src = 'icons/icon-192.png';
+    img.alt = '';
+    img.width = 76;
+    img.height = 76;
+    logo.appendChild(img);
+
+    var input = document.createElement('input');
+    input.id = 'gateCode';
+    input.className = 'gate-in';
+    input.type = 'text';
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('autocapitalize', 'none');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('spellcheck', 'false');
+    input.setAttribute('placeholder', 'كود الدخول');
+
+    var err = el('div', 'gate-err');
+    err.id = 'gateErr';
+    var go = el('button', 'gate-btn', 'دخول');
+    go.id = 'gateGo';
+    go.type = 'button';
+
+    card.appendChild(logo);
+    card.appendChild(el('div', 'gate-name', 'الكيانات'));
+    card.appendChild(el('div', 'gate-sub', 'اكتب كود الدخول عشان تفتح البرنامج'));
+    card.appendChild(input);
+    card.appendChild(err);
+    card.appendChild(go);
+    card.appendChild(el('div', 'gate-foot', 'Adel Tools'));
+    wrap.appendChild(card);
+    document.body.appendChild(wrap);
+
+    function fail(msg) {
+      err.textContent = msg;
+      input.focus();
+      try { input.select(); } catch (e) {}
+    }
+
+    function submit() {
+      var v = gateNorm(input.value);
+      if (!v) { fail('اكتب الكود الأول'); return; }
+      go.disabled = true;
+      gateDigest(v).then(function (hex) {
+        go.disabled = false;
+        if (hex !== GATE_HASH) { fail('الكود غلط — جرّب تاني'); return; }
+        try { localStorage.setItem(GATE_KEY, GATE_HASH); } catch (e) {}
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        done();
+      }, function () {
+        go.disabled = false;
+        fail('مشكلة في التحقق — جرّب تاني');
+      });
+    }
+
+    go.onclick = submit;
+    input.onkeydown = function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); submit(); }
+    };
+    input.oninput = function () { if (err.textContent) err.textContent = ''; };
+    setTimeout(function () { try { input.focus(); } catch (e) {} }, 120);
+  }
+
   /* ------------------------------- boot -------------------------------- */
 
   window.NativeStore = api;
 
-  window.NativeReady = openDb().then(function (d) {
+  var storeReady = openDb().then(function (d) {
     db = d;
     return readAll();
   }).catch(function () {
@@ -564,6 +752,15 @@
   }).then(function () {
     if (mem.kml && mem.kml.name) storeName = mem.kml.name;
   });
+
+  /* البرنامج مايبدأش غير بعد ما الكود يتكتب صح (لو البوابة شغالة) */
+  if (gateOk()) {
+    window.NativeReady = storeReady;
+  } else {
+    window.NativeReady = new Promise(function (resolve) {
+      gateShow(resolve);
+    }).then(function () { return storeReady; });
+  }
 
   /* a reload right after an import should still find the row: let the
      pending transaction finish before the page goes away */

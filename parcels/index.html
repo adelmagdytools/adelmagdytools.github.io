@@ -1333,6 +1333,30 @@ body.no-data #stats{display:none}
 /* آيفون: مساحة الشريط السفلي لما التطبيق مثبّت على الشاشة الرئيسية */
 body.standalone{padding-bottom:env(safe-area-inset-bottom)}
 
+/* --- بوابة الكود --- */
+.gate{
+  position:fixed; inset:0; z-index:2000; display:flex; align-items:center; justify-content:center;
+  padding:24px; background:linear-gradient(180deg,#f7faf9 0%,#eaf4f1 100%);
+}
+.gate-card{width:100%; max-width:330px; text-align:center}
+.gate-logo img{width:76px; height:76px; border-radius:20px; display:block; margin:0 auto;
+  box-shadow:0 10px 26px rgba(14,124,102,.22)}
+.gate-name{font-size:22px; font-weight:700; color:#12332c; margin:14px 0 5px}
+.gate-sub{font-size:12.5px; line-height:1.8; color:#6b7f79; margin-bottom:18px}
+.gate-in{
+  width:100%; padding:14px 16px; border-radius:14px; border:1px solid #d8e5e1; background:#fff;
+  font:inherit; font-size:16px; text-align:center; color:#12332c; letter-spacing:.4px;
+  -webkit-appearance:none;
+}
+.gate-in:focus{outline:none; border-color:#0e7c66; box-shadow:0 0 0 3px rgba(14,124,102,.13)}
+.gate-err{min-height:20px; font-size:12.5px; color:#c0392b; margin:8px 0 2px}
+.gate-btn{
+  width:100%; padding:14px; border-radius:14px; border:none; background:#0e7c66; color:#fff;
+  font:inherit; font-size:15px; font-weight:700; cursor:pointer;
+}
+.gate-btn:active{background:#0b6a58}
+.gate-foot{margin-top:22px; font-size:11.5px; color:#9aaba6}
+
 </style>
 <script>
 (function () {
