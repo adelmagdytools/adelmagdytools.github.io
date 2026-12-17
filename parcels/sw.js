@@ -1,7 +1,7 @@
 /* الكيانات — service worker: التطبيق يشتغل أوفلاين بعد أول فتحة.
    نسخة الكاش بتتغير مع كل بناء، فالتحديث بيوصل من غير ما تمسح التطبيق. */
 
-var VERSION = '1.2.13-web.2';
+var VERSION = '1.2.13-web.3';
 var CACHE = 'parcels-' + VERSION;
 var TILES = 'parcels-tiles-v1';
 
@@ -62,6 +62,27 @@ function networkFirst(req) {
   });
 }
 
+/* ملفات التطبيق اللي بتتحمّل لوحدها (السكريبت والـmanifest): من الشبكة الأول
+   عشان النسخة الجديدة تبان من أول فتحة، ومن الكاش لو مفيش نت.
+   من غير كده ممكن تفتح صفحة جديدة بسكريبت قديم من الكاش. */
+function isShellFile(url) {
+  return /\/(native-web\.js|sw\.js|manifest\.webmanifest)$/.test(url.pathname);
+}
+
+function networkFirstFile(req) {
+  return fetch(req).then(function (res) {
+    if (res && res.ok) {
+      var copy = res.clone();
+      caches.open(CACHE).then(function (c) { c.put(req, copy); });
+    }
+    return res;
+  }).catch(function () {
+    return caches.match(req).then(function (hit) {
+      return hit || Response.error();
+    });
+  });
+}
+
 /* ملفات التطبيق: من الكاش فورًا وبنحدّثها في الخلفية */
 function cacheFirst(req) {
   return caches.match(req).then(function (hit) {
@@ -106,6 +127,10 @@ self.addEventListener('fetch', function (e) {
   }
   if (isTile(url)) {
     e.respondWith(tilesFirst(req));
+    return;
+  }
+  if (isSameOrigin(url) && isShellFile(url)) {
+    e.respondWith(networkFirstFile(req));
     return;
   }
   if (isSameOrigin(url)) {
